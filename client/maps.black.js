@@ -520,7 +520,7 @@ const _resourcesHandler = async (params, abortController) => {
 }
 const resourcesHandler = async (params, abortController) => {
   return _resourcesHandler(params, abortController)
-    .then(iiabMapsDotBlackPatch.patchResource)
+    .then(handlerResult => iiabMapsDotBlackPatch.patchResource(handlerResult, PMTiles))
 }
 maplibregl.addProtocol('pmtileresources', resourcesHandler)
 maplibregl.addProtocol('relativeresources', resourcesHandler)
