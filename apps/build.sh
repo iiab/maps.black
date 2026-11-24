@@ -4,6 +4,9 @@ set -xeuo pipefail
 
 build() {
   set -xeuo pipefail
+
+  sudo apt install -y build-essential cmake zlib1g-dev libsqlite3-dev unzip
+
   if [ ! -f ./mb-util ]; then
     (
       git clone --quiet https://github.com/mapbox/mbutil.git mbutil_upstream
@@ -24,18 +27,6 @@ build() {
     rm -rf pmtiles_upstream
   fi
 
-  if [ ! -f tippecanoe ]; then
-    git clone --quiet https://github.com/felt/tippecanoe.git tippecanoe_upstream
-    (
-      cd tippecanoe_upstream
-      git reset --hard "${tippecanoeVersion}"
-      make -j
-      cp ./tippecanoe ../tippecanoe
-      cp ./tippecanoe-decode ../tippecanoe-decode
-      cp ./tile-join ../tile-join
-    )
-  fi
-
   if [ ! -f ./martin ]; then
     (
       mkdir -p martin_upstream
@@ -47,17 +38,6 @@ build() {
       cp ./martin-cp ../martin-cp
     )
     rm -rf martin_upstream
-  fi
-
-  if [ ! -f ./font-maker ]; then
-    (
-      git clone --quiet --recursive https://github.com/maplibre/font-maker.git font-maker_upstream
-      cd font-maker_upstream
-      git reset ${fontMakerVersion} --hard
-      cmake . && make
-      cp ./font-maker ../font-maker
-    )
-    rm -rf font-maker_upstream
   fi
 
   if [ ! -f ./spreet ]; then
@@ -102,8 +82,8 @@ build() {
 
   if [ ! -d ./maven_upstream ]; then
     (
-      curl -LO https://dlcdn.apache.org/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz
-      mkdir -p maven_upstream && tar --directory maven_upstream --strip-components 1 -xzvf apache-maven-3.9.9-bin.tar.gz && rm -f apache-maven-3.9.9-bin.tar.gz
+      curl -LO https://dlcdn.apache.org/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz
+      mkdir -p maven_upstream && tar --directory maven_upstream --strip-components 1 -xzvf apache-maven-3.10.0-bin.tar.gz && rm -f apache-maven-3.10.0-bin.tar.gz
     )
   fi
 
@@ -117,52 +97,26 @@ build() {
     )
   fi
 
+  # If developing, it may be convenient to rebuild planetiler-openmaptiles.jar every time
+  # rm -f ./planetiler-openmaptiles.jar
+
   if [ ! -f ./planetiler-openmaptiles.jar ]; then
     rm -rf planetiler-openmaptiles
     (
-      # Fork to add more languages
-      git clone --recurse-submodules --quiet https://github.com/maps-black/planetiler-openmaptiles.git planetiler-openmaptiles
+      git clone --recurse-submodules --quiet https://github.com/iiab/planetiler-openmaptiles planetiler-openmaptiles
+
       cd planetiler-openmaptiles
-      git checkout add-languages
+      # `PLANETILER_BRANCH=add-languages` for maps.black's version
+      # `PLANETILER_BRANCH=iiab-z6` for IIAB's maxzoom 6 version
+      # The -tag and -base-url are used (perhaps among other things) to generate the path:
+      #   "https://raw.githubusercontent.com/maps-black/openmaptiles/refs/heads/add-languages/openmaptiles.yaml"
+      #   If we want to stop referring to maps.black's branch here, we'd need to fork the openmaptiles repository as well.
+      PLANETILER_BRANCH=iiab-z6
+      git checkout $PLANETILER_BRANCH
       mvn -DskipTests=true clean package
       java -cp target/*-with-deps.jar org.openmaptiles.Generate -tag="add-languages" -base-url="https://raw.githubusercontent.com/maps-black/openmaptiles/refs/heads/"
       cp ./target/planetiler-openmaptiles-*-SNAPSHOT-with-deps.jar ../planetiler-openmaptiles.jar
     )
     rm -rf planetiler-openmaptiles
-  fi
-
-  if [ ! -f ./spritegen ] || [ ! -f ./planetiler-protomaps.jar ]; then
-    if [ ! -d ./protomaps-basemaps ]; then
-      (
-        # Fork to limit zoom level to 14, add languages
-        git clone --recurse-submodules --quiet https://github.com/maps-black/basemaps.git protomaps-basemaps
-        cd protomaps-basemaps
-        git reset ${protomapsVersion} --hard
-      )
-    fi
-    (
-      cd protomaps-basemaps/sprites
-      cargo build --release
-      mv ./target/release/spritegen $appdir/spritegen
-    )
-    (
-      cd protomaps-basemaps/tiles
-      mvn -DskipTests=true clean package
-      mv ./target/protomaps-basemap-HEAD-with-deps.jar $appdir/planetiler-protomaps.jar
-    )
-  fi
-
-  rm -rf ./protomaps-basemaps
-
-  if [ ! -d ./npm-packages/node_modules ]; then
-    (
-      mkdir -p npm-packages
-      cd npm-packages
-      npm i "@maplibre/maplibre-gl-style-spec@${styleSpecVersion}"
-      npm i "@maplibre/maplibre-gl-style-spec@${styleSpecVersion}"
-    )
-    ln -fs npm-packages/node_modules/.bin/gl-style-format gl-style-format
-    ln -fs npm-packages/node_modules/.bin/gl-style-migrate gl-style-migrate
-    ln -fs npm-packages/node_modules/.bin/gl-style-validate gl-style-validate
   fi
 }

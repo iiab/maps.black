@@ -4,15 +4,28 @@ set -xeuo pipefail
 
 build() {
   set -xeuo pipefail
+
   download_with_check https://planet.openstreetmap.org/pbf/planet-latest.osm.pbf
+
+  # If I want to develop on smaller areas (could look for a small state if I want faster):
+  #
+  # ls us-northeast-latest.osm.pbf || download_with_check https://download.geofabrik.de/north-america/us-northeast/us-northeast-latest.osm.pbf
+  # ln -sf us-northeast-latest.osm.pbf planet-latest.osm.pbf
 
   # These are infrequently updated, so we skip checking them every run
   if [ ! -f lake_centerline.shp.zip ]; then
     download_with_check https://github.com/acalcutt/osm-lakelines/releases/download/v${lakelinesVersion}/lake_centerline.shp.zip
   fi
 
-  if [ ! -f water-polygons-split-3857.zip ]; then
-    download_with_check https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+  WATER_POLYGONS_FILE=water-polygons-split-3857.zip
+  WATER_POLYGONS_URL=https://osmdata.openstreetmap.de/download/$WATER_POLYGONS_FILE
+
+  #  If the normal one goes down, this also works at least for a test:
+  # WATER_POLYGONS_FILE=simplified-water-polygons-split-3857.zip
+  # WATER_POLYGONS_URL=https://www.osmdata.org/download/$WATER_POLYGONS_FILE
+
+  if [ ! -f $WATER_POLYGONS_FILE ]; then
+    download_with_check $WATER_POLYGONS_URL
   fi
 
   if [ ! -f natural_earth_vector.sqlite.zip ]; then
@@ -27,45 +40,26 @@ build() {
     download_with_check https://raw.githubusercontent.com/onthegomap/planetiler/main/layerstats/top_osm_tiles.tsv.gz
   fi
 
-  if [ ! -f ./openstreetmap-shortbread.mbtiles ] || [[ ./planet-latest.osm.pbf -nt ./openstreetmap-shortbread.mbtiles ]]; then
-    rm -f ./.openstreetmap-shortbread.mbtiles
-    rm -rf data && mkdir -p data/sources
-    java -Xmx100g \
-      -Dcasc.yaml.max.aliases="1000" \
-      -jar $appdir/planetiler.jar \
-      generate-custom \
-      --schema=./shortbread.yml \
-      --osm-path=./planet-latest.osm.pbf \
-      --admin-points-path="./planetilershortbread.zip" \
-      --lake-centerlines-path="./lake_centerline.shp.zip" \
-      --ocean-path="./water-polygons-split-3857.zip" \
-      --natural-earth-path="./natural_earth_vector.sqlite.zip" \
-      --area=planet \
-      --bounds=world \
-      --download \
-      --download-threads=10 \
-      --download-chunk-size-mb=1000 \
-      --fetch-wikidata \
-      --output=./.openstreetmap-shortbread.mbtiles \
-      --nodemap-type=array \
-      --nodemap-storage=mmap
-      mv -f ./.openstreetmap-shortbread.mbtiles ./openstreetmap-shortbread.mbtiles
-      rm -rf data
-  fi
-  if [ ! -f ./openstreetmap-shortbread.pmtiles ] || [[ ./openstreetmap-shortbread.mbtiles -nt ./openstreetmap-shortbread.pmtiles ]]; then
-    pmtiles convert ./openstreetmap-shortbread.mbtiles ./.openstreetmap-shortbread.pmtiles &&
-      mv -f ./.openstreetmap-shortbread.pmtiles ./openstreetmap-shortbread.pmtiles
-  fi
+  rm -f ./openstreetmap-openmaptiles.mbtiles ./openstreetmap-openmaptiles.pmtiles
+
+  # These are the source layers used in Natural Earth. For the osm z6 map, which replaces Natural Earth,
+  # we filter for these layers to save a little space. The idea being that if it was good enough for
+  # Natural Earth it's good enough for the Natural Earth replacement.
+  NE_SOURCE_LAYERS=aerodrome_label,boundary,park,place,poi,transportation,water,water_name,waterway
+
+  # maps.black's original was -Xmx100g which means 100g of memory which can
+  # easily crash a big server.
+  JAVA_OPTIONS=-Xmx2g
 
   if [ ! -f ./openstreetmap-openmaptiles.mbtiles ] || [[ ./planet-latest.osm.pbf -nt ./openstreetmap-openmaptiles.mbtiles ]]; then
     rm -f ./.openstreetmap-openmaptiles.mbtiles
     rm -rf data && mkdir -p data/sources
-    java -Xmx100g \
+    java $JAVA_OPTIONS \
       -jar $appdir/planetiler-openmaptiles.jar \
       --osm-path=./planet-latest.osm.pbf \
       --admin-points-path="./planetilershortbread.zip" \
       --lake-centerlines-path="./lake_centerline.shp.zip" \
-      --water-polygons-path="./water-polygons-split-3857.zip" \
+      --water-polygons-path="./$WATER_POLYGONS_FILE" \
       --natural-earth-path="./natural_earth_vector.sqlite.zip" \
       --area=planet \
       --bounds=world \
@@ -75,7 +69,9 @@ build() {
       --fetch-wikidata \
       --output=./.openstreetmap-openmaptiles.mbtiles \
       --nodemap-type=array \
-      --nodemap-storage=mmap
+      --nodemap-storage=mmap \
+      # --only-layers=$NE_SOURCE_LAYERS \
+      --maxzoom=6
       mv -f ./.openstreetmap-openmaptiles.mbtiles ./openstreetmap-openmaptiles.mbtiles
       rm -rf data
   fi
@@ -83,39 +79,4 @@ build() {
     pmtiles convert ./openstreetmap-openmaptiles.mbtiles ./.openstreetmap-openmaptiles.pmtiles &&
       mv -f ./.openstreetmap-openmaptiles.pmtiles ./openstreetmap-openmaptiles.pmtiles
   fi
-
-  if [ ! -f ./openstreetmap-protomaps.mbtiles ] || [[ ./planet-latest.osm.pbf -nt ./openstreetmap-protomaps.mbtiles ]]; then
-    rm -f ./.openstreetmap-protomaps.mbtiles
-    rm -rf data && mkdir -p data/sources
-    java -Xmx100g \
-      -jar $appdir/planetiler-protomaps.jar \
-      --osm-path=./planet-latest.osm.pbf \
-      --admin-points-path="./planetilershortbread.zip" \
-      --lake-centerlines-path="./lake_centerline.shp.zip" \
-      --water-polygons-path="./water-polygons-split-3857.zip" \
-      --natural-earth-path="./natural_earth_vector.sqlite.zip" \
-      --bounds=world \
-      --download \
-      --download-threads=10 \
-      --download-chunk-size-mb=1000 \
-      --fetch-wikidata \
-      --output=./.openstreetmap-protomaps.mbtiles \
-      --nodemap-type=array \
-      --nodemap-storage=mmap
-      mv -f ./.openstreetmap-protomaps.mbtiles ./openstreetmap-protomaps.mbtiles
-      rm -rf data
-  fi
-  if [ ! -f ./openstreetmap-protomaps.pmtiles ] || [[ ./openstreetmap-protomaps.mbtiles -nt ./openstreetmap-protomaps.pmtiles ]]; then
-    pmtiles convert ./openstreetmap-protomaps.mbtiles ./.openstreetmap-protomaps.pmtiles &&
-      mv -f ./.openstreetmap-protomaps.pmtiles ./openstreetmap-protomaps.pmtiles
-  fi
-
-  for schema in shortbread openmaptiles protomaps; do
-    if [ ! -f ./openstreetmap-${schema}.squashfs ] || [[ ./openstreetmap-${schema}.mbtiles -nt ./openstreetmap-${schema}.squashfs ]]; then
-      rm -f ./.openstreetmap-${schema}.squashfs
-      mbtiles_to_squashfs ./openstreetmap-${schema}.mbtiles ./.openstreetmap-${schema}.squashfs pbf
-      mv -f ./.openstreetmap-${schema}.squashfs ./openstreetmap-${schema}.squashfs
-      link_all
-    fi
-  done
 }
