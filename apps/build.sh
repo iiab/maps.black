@@ -82,8 +82,8 @@ build() {
 
   if [ ! -d ./maven_upstream ]; then
     (
-      curl -LO https://dlcdn.apache.org/maven/maven-3/3.10.0/binaries/apache-maven-3.10.0-bin.tar.gz
-      mkdir -p maven_upstream && tar --directory maven_upstream --strip-components 1 -xzvf apache-maven-3.10.0-bin.tar.gz && rm -f apache-maven-3.10.0-bin.tar.gz
+      curl -LO https://dlcdn.apache.org/maven/maven-3/3.10.2/binaries/apache-maven-3.10.2-bin.tar.gz
+      mkdir -p maven_upstream && tar --directory maven_upstream --strip-components 1 -xzvf apache-maven-3.10.2-bin.tar.gz && rm -f apache-maven-3.10.2-bin.tar.gz
     )
   fi
 
