@@ -12,6 +12,8 @@ build() {
   # ls us-northeast-latest.osm.pbf || download_with_check https://download.geofabrik.de/north-america/us-northeast/us-northeast-latest.osm.pbf
   # ln -sf us-northeast-latest.osm.pbf planet-latest.osm.pbf
 
+  osmium tags-filter -i -o planet-latest-filtered.osm.pbf planet-latest.osm.pbf amenity building waterway=stream,drain,ditch highway=footway,residential,pedestrian,path,track,service,living_street
+
   # These are infrequently updated, so we skip checking them every run
   if [ ! -f lake_centerline.shp.zip ]; then
     download_with_check https://github.com/acalcutt/osm-lakelines/releases/download/v${lakelinesVersion}/lake_centerline.shp.zip
@@ -51,12 +53,12 @@ build() {
   # easily crash a big server.
   JAVA_OPTIONS=-Xmx2g
 
-  if [ ! -f ./openstreetmap-openmaptiles.mbtiles ] || [[ ./planet-latest.osm.pbf -nt ./openstreetmap-openmaptiles.mbtiles ]]; then
+  if [ ! -f ./openstreetmap-openmaptiles.mbtiles ] || [[ ./planet-latest-filtered.osm.pbf -nt ./openstreetmap-openmaptiles.mbtiles ]]; then
     rm -f ./.openstreetmap-openmaptiles.mbtiles
     rm -rf data && mkdir -p data/sources
     java $JAVA_OPTIONS \
       -jar $appdir/planetiler-openmaptiles.jar \
-      --osm-path=./planet-latest.osm.pbf \
+      --osm-path=./planet-latest-filtered.osm.pbf \
       --admin-points-path="./planetilershortbread.zip" \
       --lake-centerlines-path="./lake_centerline.shp.zip" \
       --water-polygons-path="./$WATER_POLYGONS_FILE" \

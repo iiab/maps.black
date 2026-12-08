@@ -5,7 +5,7 @@ set -xeuo pipefail
 build() {
   set -xeuo pipefail
 
-  sudo apt install -y build-essential cmake zlib1g-dev libsqlite3-dev unzip
+  sudo apt install -y build-essential cmake zlib1g-dev libsqlite3-dev unzip osmium-tool
 
   if [ ! -f ./mb-util ]; then
     (
