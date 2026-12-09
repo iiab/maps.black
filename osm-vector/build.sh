@@ -72,8 +72,12 @@ build() {
       --output=./.openstreetmap-openmaptiles.mbtiles \
       --nodemap-type=array \
       --nodemap-storage=mmap \
-      # --only-layers=$NE_SOURCE_LAYERS \
       --maxzoom=6
+
+      # If you use this, be mindful of the slashes at the end of every line in the
+      # chain of arguments. A commented out line breaks the chain.
+      # --only-layers=$NE_SOURCE_LAYERS
+
       mv -f ./.openstreetmap-openmaptiles.mbtiles ./openstreetmap-openmaptiles.mbtiles
       rm -rf data
   fi
